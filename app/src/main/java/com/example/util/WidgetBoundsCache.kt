@@ -204,6 +204,8 @@ object WidgetBoundsCache {
             val (defaultWdp, defaultHdp) = when (layoutType) {
                 FolderLayouts.GRID_2X2 -> 168f to 168f
                 FolderLayouts.ROW_1X2 -> 168f to 84f
+                FolderLayouts.ROW_1X3 -> 240f to 84f
+                FolderLayouts.COLUMN_3X1 -> 84f to 240f
                 FolderLayouts.ROW_1X4 -> 300f to 84f
                 else -> 240f to 240f
             }

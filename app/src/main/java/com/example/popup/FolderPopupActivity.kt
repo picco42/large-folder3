@@ -7,6 +7,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -26,7 +27,10 @@ import com.example.data.FolderAppEntity
 import com.example.data.FolderEntity
 import com.example.data.FolderLayouts
 import com.example.ui.components.SamsungFolderPopupOverlay
+import com.example.ui.motion.FolderBackdropMode
 import com.example.ui.motion.FolderBlurSpec
+import com.example.ui.motion.SamsungBlurLayer
+import com.example.ui.motion.SamsungWindowBlur
 import com.example.ui.motion.WindowBlurLifecycleInterceptor
 import com.example.ui.theme.FolderWidgetTheme
 import com.example.util.AppScanner
@@ -65,7 +69,17 @@ class FolderPopupActivity : ComponentActivity() {
     private var isDismissInFlight = false
     private var hasFinished = false
     private var isPopupComposed = false
-    private val blurInterceptor = WindowBlurLifecycleInterceptor()
+    private var isSamsungBlurActiveState by mutableStateOf(false)
+    private var samsungBlurLayer: SamsungBlurLayer? = null
+    private var isSamsungBlurRejected = false
+    private var isReturnCollapsePending = false
+    private val collapseAfterReturn = Runnable { runPendingReturnCollapse() }
+
+    // Frame-by-frame blur tracing is off unless enabled with:
+    // adb shell setprop log.tag.FolderBlurTrace VERBOSE
+    private val blurInterceptor = WindowBlurLifecycleInterceptor(
+        detailedTrace = Log.isLoggable(TRACE_TAG, Log.VERBOSE)
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +121,7 @@ class FolderPopupActivity : ComponentActivity() {
         )
 
         val repository = (application as FolderWidgetApplication).repository
+        isSamsungBlurActiveState = !isSystemBlurEnabledState && SamsungWindowBlur.isAvailable
 
         setContent {
             FolderWidgetTheme {
@@ -201,14 +216,19 @@ class FolderPopupActivity : ComponentActivity() {
                             returnDismissTrigger = returnDismissTrigger,
                             keepAliveOnAppLaunch = true,
                             isSystemBlurEnabled = isSystemBlurEnabledState,
+                            backdropMode = currentBackdropMode(),
                             onBlurProgressChanged = { progress ->
                                 lastBlurProgress = progress
+                                samsungBlurLayer?.setProgress(progress)
                                 lastAppliedBlurRadiusPx = blurInterceptor.interceptWindowBlurUpdate(
                                     dispatchedBlurProgress = progress,
                                     maxBlurPx = maxWindowBlurRadiusPx,
                                     isSystemBlurEnabled = isSystemBlurEnabledState,
                                     apiLevel = Build.VERSION.SDK_INT,
                                     currentAppliedPx = lastAppliedBlurRadiusPx,
+                                    // Each radius change relayouts the window, so move in coarse steps
+                                    minimumDeltaPx = (maxWindowBlurRadiusPx / BLUR_RADIUS_STEPS)
+                                        .coerceAtLeast(2),
                                     commitToWindow = ::commitRawWindowBackgroundBlur
                                 )
                             },
@@ -220,6 +240,42 @@ class FolderPopupActivity : ComponentActivity() {
                 } ?: Box(modifier = Modifier.fillMaxSize())
             }
         }
+
+        // Must follow setContent, which replaces whatever is already in the content view
+        syncSamsungBlurLayer()
+    }
+
+    private fun currentBackdropMode(): FolderBackdropMode = when {
+        isSystemBlurEnabledState -> FolderBackdropMode.SYSTEM_BLUR
+        isSamsungBlurActiveState -> FolderBackdropMode.SAMSUNG_BLUR
+        else -> FolderBackdropMode.DIM_ONLY
+    }
+
+    /** Uses Samsung's blur only when the Android one is unavailable and Samsung's actually works. */
+    private fun syncSamsungBlurLayer() {
+        val wanted = !isSystemBlurEnabledState && !isSamsungBlurRejected && SamsungWindowBlur.isAvailable
+        isSamsungBlurActiveState = wanted
+        if (!wanted) {
+            releaseSamsungBlurLayer()
+            return
+        }
+        if (samsungBlurLayer != null) return
+
+        val content = findViewById<ViewGroup>(android.R.id.content) ?: return
+        val layer = SamsungBlurLayer(this, maxWindowBlurRadiusPx)
+        samsungBlurLayer = layer
+        layer.setProgress(lastBlurProgress)
+        layer.attach(content) {
+            Log.i(TAG, "Samsung blur did not take effect; dimming instead")
+            isSamsungBlurRejected = true
+            isSamsungBlurActiveState = false
+            releaseSamsungBlurLayer()
+        }
+    }
+
+    private fun releaseSamsungBlurLayer() {
+        samsungBlurLayer?.release()
+        samsungBlurLayer = null
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -282,8 +338,27 @@ class FolderPopupActivity : ComponentActivity() {
                 // safely centers at the widget's known size instead of shrinking into wrong coordinates.
                 resolveOriginBounds(intentSourceBounds = null)
             }
-            dismiss()
+            // The app's closing animation still covers us here. Collapsing now would happen unseen
+            // and stutter, so wait until it finishes (with a time limit in case no callback comes).
+            PopupSessionCoordinator.clearAwaitingAppReturn(this)
+            isReturnCollapsePending = true
+            window.decorView.postDelayed(collapseAfterReturn, RETURN_COLLAPSE_TIMEOUT_MS)
         }
+    }
+
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        runPendingReturnCollapse()
+    }
+
+    private fun runPendingReturnCollapse() {
+        if (!isReturnCollapsePending) return
+        dismiss()
+    }
+
+    private fun cancelPendingReturnCollapse() {
+        isReturnCollapsePending = false
+        window.decorView.removeCallbacks(collapseAfterReturn)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -292,6 +367,7 @@ class FolderPopupActivity : ComponentActivity() {
         disableSystemActivityTransitions()
         PopupSessionCoordinator.registerActivePopup(this)
         PopupSessionCoordinator.clearAwaitingAppReturn(this)
+        cancelPendingReturnCollapse()
         isLaunchingApp = false
         awaitingAppReturn = false
         isDismissInFlight = false
@@ -299,6 +375,7 @@ class FolderPopupActivity : ComponentActivity() {
         externalDismissTrigger = 0
         returnDismissTrigger = 0
         lastBlurProgress = 0f
+        samsungBlurLayer?.setProgress(0f)
         blurInterceptor.endSession("NEW_INTENT")
         applyWindowBackgroundBlur(0)
         resolveAndApplyIntent(intent)
@@ -343,24 +420,23 @@ class FolderPopupActivity : ComponentActivity() {
         if (folderId != -1L) {
             val iconSizePx = AppScanner.getSystemHomeIconSizePx(this)
             val pair = runBlocking(Dispatchers.IO) {
-                val folderAndApps = repository.getFolderById(folderId) to repository.getAppsForFolderSync(folderId)
-                val firstPageApps = folderAndApps.second.take(16)
-                if (firstPageApps.isNotEmpty()) {
-                    withTimeoutOrNull(60L) {
-                        firstPageApps.map { app ->
-                            async(Dispatchers.IO) {
-                                AppScanner.getAppIconBitmap(
-                                    this@FolderPopupActivity,
-                                    app.packageName,
-                                    app.activityName,
-                                    iconSizePx
-                                )
-                            }
-                        }.awaitAll()
-                    }
-                }
-                folderAndApps
+                repository.getFolderById(folderId) to repository.getAppsForFolderSync(folderId)
             }
+            // Decoding runs outside the wait, so a slow icon can never delay the opening by more
+            // than the limit. Late icons appear when ready.
+            val firstPage = lifecycleScope.async(Dispatchers.IO) {
+                pair.second.take(16).map { app ->
+                    async {
+                        AppScanner.getAppIconBitmap(
+                            this@FolderPopupActivity,
+                            app.packageName,
+                            app.activityName,
+                            iconSizePx
+                        )
+                    }
+                }.awaitAll()
+            }
+            runBlocking { withTimeoutOrNull(ICON_WAIT_LIMIT_MS) { firstPage.await() } }
             preloadedFolderState = pair.first
             preloadedAppsState = pair.second
             val allApps = pair.second
@@ -408,16 +484,20 @@ class FolderPopupActivity : ComponentActivity() {
                         currentAppliedPx = lastAppliedBlurRadiusPx,
                         commitToWindow = ::commitRawWindowBackgroundBlur
                     )
+                    syncSamsungBlurLayer()
                 }
                 blurEnabledListener = listener
                 windowManager.addCrossWindowBlurEnabledListener(listener)
             }
+            syncSamsungBlurLayer()
         }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!isLaunchingApp && !awaitingAppReturn && !isFinishing && !isDestroyed) {
+        if (isReturnCollapsePending) {
+            dismiss()
+        } else if (!isLaunchingApp && !awaitingAppReturn && !isFinishing && !isDestroyed) {
             dismiss()
         }
     }
@@ -444,6 +524,8 @@ class FolderPopupActivity : ComponentActivity() {
             }
             applyWindowBackgroundBlur(0)
         }
+        window.decorView.removeCallbacks(collapseAfterReturn)
+        releaseSamsungBlurLayer()
         blurInterceptor.endSession("DESTROY")
         super.onDestroy()
     }
@@ -509,7 +591,8 @@ class FolderPopupActivity : ComponentActivity() {
         if (isDismissInFlight || hasFinished || isFinishing || isDestroyed) return
         isDismissInFlight = true
         isLaunchingApp = false
-        val wasAwaitingAppReturn = awaitingAppReturn
+        val wasAwaitingAppReturn = awaitingAppReturn || isReturnCollapsePending
+        cancelPendingReturnCollapse()
         awaitingAppReturn = false
         PopupSessionCoordinator.clearAwaitingAppReturn(this)
 
@@ -534,6 +617,8 @@ class FolderPopupActivity : ComponentActivity() {
         lastBlurProgress = 0f
         applyWindowBackgroundBlur(0)
         window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        cancelPendingReturnCollapse()
+        releaseSamsungBlurLayer()
         blurInterceptor.endSession("STALE_RESTORE")
         finish()
         disableSystemActivityTransitions()
@@ -549,6 +634,8 @@ class FolderPopupActivity : ComponentActivity() {
         lastBlurProgress = 0f
         applyWindowBackgroundBlur(0)
         window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        cancelPendingReturnCollapse()
+        releaseSamsungBlurLayer()
         blurInterceptor.endSession("DISMISSED")
         finish()
         disableSystemActivityTransitions()
@@ -556,6 +643,10 @@ class FolderPopupActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "FolderPopupActivity"
+        private const val TRACE_TAG = "FolderBlurTrace"
+        private const val BLUR_RADIUS_STEPS = 16
+        private const val RETURN_COLLAPSE_TIMEOUT_MS = 300L
+        private const val ICON_WAIT_LIMIT_MS = 60L
         private const val STATE_FOLDER_ID = "state_folder_id"
         private const val STATE_APPWIDGET_ID = "state_appwidget_id"
         private const val STATE_CONFIG_KEY = "state_config_key"

@@ -377,12 +377,7 @@ private fun FolderPickCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                val gridLabel = when (folder.layoutType) {
-                    FolderLayouts.GRID_2X2 -> "2×2 Grid"
-                    FolderLayouts.ROW_1X2 -> "1×2 Row"
-                    FolderLayouts.ROW_1X4 -> "1×4 Row"
-                    else -> "3×3 Grid"
-                }
+                val gridLabel = FolderLayouts.displayName(folder.layoutType)
                 Text(
                     text = "$gridLabel • ${folder.bgStyle.replace('_', ' ')}",
                     style = MaterialTheme.typography.bodySmall,

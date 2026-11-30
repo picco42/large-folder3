@@ -22,8 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -72,7 +70,6 @@ fun FolderListScreen(
     val selectedTab by viewModel.selectedDashboardTab.collectAsState()
 
     var folderToDelete by remember { mutableStateOf<FolderEntity?>(null) }
-    var folderPendingPin by remember { mutableStateOf<FolderEntity?>(null) }
     var largeIconToDelete by remember { mutableStateOf<LargeIconEntity?>(null) }
     var showNewChoiceSheet by remember { mutableStateOf(false) }
     var showIconStyleDialog by remember { mutableStateOf(false) }
@@ -236,7 +233,11 @@ fun FolderListScreen(
                                 onEdit = { onEditFolder(folder) },
                                 onDelete = { folderToDelete = folder },
                                 onPin = {
-                                    folderPendingPin = folder
+                                    // Straight to the system's own "Add to Home screen" dialog
+                                    val success = viewModel.requestPinWidget(context, folder, apps)
+                                    if (!success) {
+                                        Toast.makeText(context, "Drag 'Large Folder' from your widget drawer", Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             )
                         }
@@ -283,86 +284,6 @@ fun FolderListScreen(
                     }
                 }
             }
-        }
-
-        // In-App Folder Pin Preview Dialog before system requestPinAppWidget
-        folderPendingPin?.let { pendingFolder ->
-            val pendingApps by viewModel.getAppsForFolder(pendingFolder.id).collectAsState(initial = emptyList())
-            AlertDialog(
-                onDismissRequest = { folderPendingPin = null },
-                modifier = Modifier.testTag("pin_folder_preview_dialog"),
-                title = {
-                    Text(
-                        text = "Add to Home screen",
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color(0xFF2D1B4E),
-                                            Color(0xFF1A2238)
-                                        )
-                                    )
-                                )
-                                .padding(horizontal = 16.dp, vertical = 18.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            WidgetPreviewCard(
-                                folder = pendingFolder,
-                                apps = pendingApps
-                            )
-                        }
-                        Text(
-                            text = "Widget preview (${pendingApps.size} apps)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            val targetFolder = pendingFolder
-                            val targetApps = pendingApps
-                            folderPendingPin = null
-                            val success = viewModel.requestPinWidget(context, targetFolder, targetApps)
-                            if (success) {
-                                Toast.makeText(context, "Adding '${targetFolder.name}' widget to home screen", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Drag 'Large Folder' from your widget drawer", Toast.LENGTH_LONG).show()
-                            }
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("pin_preview_confirm_button")
-                    ) {
-                        Text("Add Widget")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = { folderPendingPin = null },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("pin_preview_cancel_button")
-                    ) {
-                        Text("Cancel")
-                    }
-                }
-            )
         }
 
         // Delete Folder Confirmation Dialog
@@ -526,7 +447,7 @@ fun FolderListScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Group apps in a 3×3, 2×2, 1×4, or 1×2 expandable folder",
+                                text = "Group apps in a grid, row or column expandable folder",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

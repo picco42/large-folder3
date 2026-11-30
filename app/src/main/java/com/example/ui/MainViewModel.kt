@@ -155,7 +155,10 @@ class MainViewModel(
     fun requestPinWidget(context: Context, folder: FolderEntity, apps: List<FolderAppEntity> = emptyList()): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
-            val myProvider = ComponentName(context, FolderWidgetProvider::class.java)
+            val myProvider = ComponentName(
+                context,
+                FolderWidgetProvider.providerClassForLayout(folder.layoutType)
+            )
             if (appWidgetManager.isRequestPinAppWidgetSupported) {
                 val pinSuccessIntent = Intent(context, FolderWidgetProvider::class.java).apply {
                     action = FolderWidgetProvider.ACTION_WIDGET_PINNED

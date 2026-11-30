@@ -1,6 +1,7 @@
 package com.example.ui.motion
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -431,6 +432,11 @@ fun SharedContainerTransformOverlay(
     returnDismissTrigger: Int = 0,
     isGestureDisabled: Boolean = false,
     isSystemBlurEnabled: Boolean = false,
+    backdropMode: FolderBackdropMode = if (isSystemBlurEnabled) {
+        FolderBackdropMode.SYSTEM_BLUR
+    } else {
+        FolderBackdropMode.DIM_ONLY
+    },
     staticBackdropBitmap: Bitmap? = null,
     onBlurProgressChanged: ((Float) -> Unit)? = null,
     blurLifecycleInterceptor: WindowBlurLifecycleInterceptor? = null,
@@ -492,7 +498,7 @@ fun SharedContainerTransformOverlay(
     val dismissDragThresholdPx = with(density) { 96.dp.toPx() }
     val dismissMaxDragPx = with(density) { 260.dp.toPx() }
 
-    val currentIsSystemBlurEnabled by rememberUpdatedState(isSystemBlurEnabled)
+    val currentHasLiveBlur by rememberUpdatedState(backdropMode.hasBlur)
     val currentEdgeMarginPx by rememberUpdatedState(edgeMarginPx)
     val currentDensityValue by rememberUpdatedState(density.density)
     val currentOnBlurProgressChanged by rememberUpdatedState(onBlurProgressChanged)
@@ -556,7 +562,7 @@ fun SharedContainerTransformOverlay(
 
     fun pushWindowBlurNow() {
         currentOnBlurProgressChanged?.invoke(
-            if (currentIsSystemBlurEnabled) currentEffectiveBlurProgress() else 0f
+            if (currentHasLiveBlur) currentEffectiveBlurProgress() else 0f
         )
     }
 
@@ -693,8 +699,8 @@ fun SharedContainerTransformOverlay(
         }
     }
 
-    // Re-sync blur immediately whenever system cross-window blur availability toggles at runtime
-    LaunchedEffect(isSystemBlurEnabled) {
+    // Re-sync blur immediately whenever blur availability changes at runtime
+    LaunchedEffect(backdropMode) {
         pushWindowBlurNow()
     }
 
@@ -916,9 +922,14 @@ fun SharedContainerTransformOverlay(
         }
     }
 
-    val effectiveBlurActive = isSystemBlurEnabled || staticBackdropBitmap != null
-    val scrimColor = remember(effectiveBlurActive) {
-        Color.Black.copy(alpha = FolderBlurSpec.scrimAlpha(effectiveBlurActive))
+    val scrimMode = when {
+        staticBackdropBitmap == null -> backdropMode
+        // Modifier.blur does nothing before Android 12, so the in-app bitmap needs the strong dim there
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> FolderBackdropMode.SYSTEM_BLUR
+        else -> FolderBackdropMode.DIM_ONLY
+    }
+    val scrimColor = remember(scrimMode) {
+        Color.Black.copy(alpha = FolderBlurSpec.scrimAlpha(scrimMode))
     }
 
     BoxWithConstraints(

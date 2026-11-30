@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,6 +64,7 @@ import androidx.compose.ui.zIndex
 import com.example.data.FolderAppEntity
 import com.example.data.FolderEntity
 import com.example.data.FolderLayouts
+import com.example.ui.motion.FolderBackdropMode
 import com.example.ui.motion.FolderBlurSpec
 import com.example.ui.motion.SharedContainerTransformOverlay
 import com.example.ui.motion.WindowBlurLifecycleInterceptor
@@ -93,6 +95,11 @@ fun SamsungFolderPopupOverlay(
     returnDismissTrigger: Int = 0,
     keepAliveOnAppLaunch: Boolean = true,
     isSystemBlurEnabled: Boolean = false,
+    backdropMode: FolderBackdropMode = if (isSystemBlurEnabled) {
+        FolderBackdropMode.SYSTEM_BLUR
+    } else {
+        FolderBackdropMode.DIM_ONLY
+    },
     staticBackdropBitmap: Bitmap? = null,
     onBlurProgressChanged: ((Float) -> Unit)? = null,
     blurLifecycleInterceptor: WindowBlurLifecycleInterceptor? = null,
@@ -164,7 +171,7 @@ fun SamsungFolderPopupOverlay(
     val blurColors = FolderBlurSpec.resolveCardColors(
         bgStyle = folder.bgStyle,
         isSystemDark = isSystemDark,
-        isBlurEnabled = isSystemBlurEnabled || staticBackdropBitmap != null,
+        isBlurEnabled = backdropMode.hasBlur || staticBackdropBitmap != null,
         dynamicSurfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         dynamicOnSurface = MaterialTheme.colorScheme.onSurface,
         dynamicPrimary = MaterialTheme.colorScheme.primary
@@ -182,6 +189,7 @@ fun SamsungFolderPopupOverlay(
     }
 
     val titleSlidePx = with(density) { 14.dp.toPx() }
+    val titleGap = (configuration.screenHeightDp * 0.055f).dp.coerceIn(8.dp, 56.dp)
     val pages = remember(localApps) {
         if (localApps.isEmpty()) listOf(emptyList()) else localApps.chunked(16)
     }
@@ -203,6 +211,7 @@ fun SamsungFolderPopupOverlay(
         returnDismissTrigger = returnDismissTrigger,
         isGestureDisabled = draggedPkg != null,
         isSystemBlurEnabled = isSystemBlurEnabled,
+        backdropMode = backdropMode,
         staticBackdropBitmap = staticBackdropBitmap,
         onBlurProgressChanged = onBlurProgressChanged,
         blurLifecycleInterceptor = blurLifecycleInterceptor,
@@ -225,7 +234,7 @@ fun SamsungFolderPopupOverlay(
         overlayTestTag = "samsung_popup_surface_layer",
         cardTestTag = "samsung_expanded_card",
         topSpacerWeight = 0.14f,
-        bottomSpacerWeight = 0.08f,
+        bottomSpacerWeight = 0.07f,
         headerContent = { isDismissing, expandedAlphaProvider ->
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -301,6 +310,13 @@ fun SamsungFolderPopupOverlay(
                                 lineHeight = 38.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
+                                style = LocalTextStyle.current.copy(
+                                    shadow = Shadow(
+                                        color = Color.Black.copy(alpha = 0.35f),
+                                        offset = Offset(0f, 2f),
+                                        blurRadius = 10f
+                                    )
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center
@@ -309,7 +325,7 @@ fun SamsungFolderPopupOverlay(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(titleGap))
 
                 // Quick-Add "+" Button Row aligned above Card's top-right edge
                 Row(
@@ -649,7 +665,7 @@ fun SamsungFolderPopupOverlay(
 /**
  * Lightweight, interaction-free compact widget representation rendered inside the collapsing
  * container during final collapse frames (p = 0.36 -> 0.0) so the last frame aligns visually
- * with the home-screen widget across 3x3, 2x2, 1x4, and 1x2 layouts.
+ * with the home-screen widget for every folder layout.
  */
 @Composable
 private fun CompactFolderWidgetSnapshot(
@@ -662,12 +678,8 @@ private fun CompactFolderWidgetSnapshot(
     overflowCircleColor: Color
 ) {
     val context = LocalContext.current
-    val (cols, rows) = when (layoutType) {
-        FolderLayouts.GRID_2X2 -> 2 to 2
-        FolderLayouts.ROW_1X2 -> 2 to 1
-        FolderLayouts.ROW_1X4 -> 4 to 1
-        else -> 3 to 3
-    }
+    val cols = FolderLayouts.columns(layoutType)
+    val rows = FolderLayouts.rows(layoutType)
     val maxSlots = cols * rows
     val hasOverflow = apps.size > maxSlots
 

@@ -2,6 +2,8 @@
     <string name="app_name">Folder Widget</string>
     <string name="widget_name">Large Folder</string>
     <string name="widget_description">Large folder widget with directly tappable app icons</string>
+    <string name="widget_name_1x3">Large Folder 1×3</string>
+    <string name="widget_name_3x1">Large Folder 3×1</string>
     <string name="widget_icon_1x1_name">Large Icon 1×1</string>
     <string name="widget_icon_1x2_name">Large Icon 1×2</string>
     <string name="widget_icon_2x1_name">Large Icon 2×1</string>

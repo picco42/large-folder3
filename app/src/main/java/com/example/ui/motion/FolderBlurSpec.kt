@@ -15,33 +15,33 @@ data class FolderCardBlurColors(
 )
 
 /**
- * Single tunable specification for Samsung One UI-style system-level backdrop blur,
- * dimming scrim, frosted milky card tint (light/dark & blur/no-blur fallback),
- * faint 1dp highlight edge, and card corner radius shared by every folder size
- * and every Large Icon surface.
+ * Single tunable specification for the One UI-style open folder: blur radius, dim over the home
+ * screen, container tint (with and without blur), hairline edge and corner radius, shared by every
+ * folder size and every Large Icon surface.
  */
 object FolderBlurSpec {
     // Android 12+ system cross-window backdrop blur tuned to One UI (dissolves home icons into broad gradients)
     val MAX_BLUR_RADIUS_DP = 58.dp
     val IN_APP_STATIC_BLUR_DP = 38.dp
 
-    // Opaque scrim outside the enlarged popup view so background/home screen never shows through transparently
-    const val BLUR_ENABLED_SCRIM_ALPHA = 1.0f
-    const val FALLBACK_NO_BLUR_SCRIM_ALPHA = 1.0f
+    // Black dim over the home screen, matched to how much softening the backdrop already does
+    const val SYSTEM_BLUR_SCRIM_ALPHA = 0.34f
+    const val SAMSUNG_BLUR_SCRIM_ALPHA = 0.46f
+    const val DIM_ONLY_SCRIM_ALPHA = 0.80f
 
-    // High-opacity card tint alpha when seated over an opaque scrim (preserves crisp card separation & legibility)
-    const val CARD_TINT_ALPHA_LIGHT = 0.92f
-    const val CARD_TINT_ALPHA_DARK = 0.88f
-    const val CARD_TINT_ALPHA_CLEAR = 0.84f
+    // Translucent folder container over a blurred backdrop
+    const val CARD_TINT_ALPHA_LIGHT = 0.74f
+    const val CARD_TINT_ALPHA_DARK = 0.55f
+    const val CARD_TINT_ALPHA_CLEAR = 0.12f
 
-    // Fallback card tint alpha when cross-window blur is disabled / pre-Android 12
-    const val FALLBACK_CARD_TINT_ALPHA_LIGHT = 0.95f
-    const val FALLBACK_CARD_TINT_ALPHA_DARK = 0.92f
-    const val FALLBACK_CARD_TINT_ALPHA_CLEAR = 0.88f
+    // Near-solid folder container when there is no blur, so labels stay readable
+    const val FALLBACK_CARD_TINT_ALPHA_LIGHT = 0.94f
+    const val FALLBACK_CARD_TINT_ALPHA_DARK = 0.94f
+    const val FALLBACK_CARD_TINT_ALPHA_CLEAR = 0.14f
 
-    // Faint 1dp highlight edge separating card surface from the opaque scrim
-    const val HIGHLIGHT_EDGE_ALPHA_LIGHT = 0.22f
-    const val HIGHLIGHT_EDGE_ALPHA_DARK = 0.10f
+    // Hairline edge around the container (One UI shows almost none)
+    const val HIGHLIGHT_EDGE_ALPHA_LIGHT = 0.18f
+    const val HIGHLIGHT_EDGE_ALPHA_DARK = 0.06f
     val HIGHLIGHT_EDGE_WIDTH = 1.dp
 
     // Shared expanded card corner radius & blur ramp bounds
@@ -76,8 +76,15 @@ object FolderBlurSpec {
         return (container * backFactor).coerceIn(0f, 1f)
     }
 
-    fun scrimAlpha(isBlurEnabled: Boolean): Float =
-        if (isBlurEnabled) BLUR_ENABLED_SCRIM_ALPHA else FALLBACK_NO_BLUR_SCRIM_ALPHA
+    fun scrimAlpha(mode: FolderBackdropMode): Float = when (mode) {
+        FolderBackdropMode.SYSTEM_BLUR -> SYSTEM_BLUR_SCRIM_ALPHA
+        FolderBackdropMode.SAMSUNG_BLUR -> SAMSUNG_BLUR_SCRIM_ALPHA
+        FolderBackdropMode.DIM_ONLY -> DIM_ONLY_SCRIM_ALPHA
+    }
+
+    fun scrimAlpha(isBlurEnabled: Boolean): Float = scrimAlpha(
+        if (isBlurEnabled) FolderBackdropMode.SYSTEM_BLUR else FolderBackdropMode.DIM_ONLY
+    )
 
     fun cardTintAlpha(bgStyle: String, isSystemDark: Boolean, isBlurEnabled: Boolean): Float {
         val lightTone = when (bgStyle) {
@@ -134,14 +141,14 @@ object FolderBlurSpec {
                 )
             }
             FolderBgStyles.CLEAR -> FolderCardBlurColors(
-                cardTint = Color(0xFF181C24).copy(alpha = tintAlpha),
+                cardTint = Color.White.copy(alpha = tintAlpha),
                 highlightEdge = Color.White.copy(alpha = HIGHLIGHT_EDGE_ALPHA_DARK),
                 opaqueCollapseShield = Color(0xFF141B29),
                 contentColor = Color.White,
                 overflowCircleColor = Color(0x26FFFFFF)
             )
             else -> FolderCardBlurColors(
-                cardTint = Color(0xFF1A1E28).copy(alpha = tintAlpha),
+                cardTint = Color(0xFF2A2A30).copy(alpha = tintAlpha),
                 highlightEdge = Color.White.copy(alpha = HIGHLIGHT_EDGE_ALPHA_DARK),
                 opaqueCollapseShield = Color(0xFF161E2E),
                 contentColor = Color.White,

@@ -225,8 +225,7 @@ object IconStyleManager {
 
     fun notifyAllWidgets(context: Context, skipProviderClass: Class<*>? = null) {
         val appWidgetManager = AppWidgetManager.getInstance(context) ?: return
-        val providers = listOf(
-            FolderWidgetProvider::class.java,
+        val providers: List<Class<*>> = FolderWidgetProvider.providerClasses + listOf(
             LargeIconWidgetProvider1x1::class.java,
             LargeIconWidgetProvider1x2::class.java,
             LargeIconWidgetProvider2x1::class.java

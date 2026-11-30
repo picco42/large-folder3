@@ -10,6 +10,34 @@ object FolderLayouts {
     const val GRID_2X2 = "GRID_2X2"
     const val ROW_1X2 = "ROW_1X2"
     const val ROW_1X4 = "ROW_1X4"
+    const val ROW_1X3 = "ROW_1X3"
+    const val COLUMN_3X1 = "COLUMN_3X1"
+
+    /** Icon columns shown on the widget face. Unknown types fall back to the 3×3 grid. */
+    fun columns(layoutType: String): Int = when (layoutType) {
+        GRID_2X2, ROW_1X2 -> 2
+        ROW_1X4 -> 4
+        COLUMN_3X1 -> 1
+        else -> 3
+    }
+
+    /** Icon rows shown on the widget face. */
+    fun rows(layoutType: String): Int = when (layoutType) {
+        GRID_2X2 -> 2
+        ROW_1X2, ROW_1X3, ROW_1X4 -> 1
+        else -> 3
+    }
+
+    fun slotCount(layoutType: String): Int = columns(layoutType) * rows(layoutType)
+
+    fun displayName(layoutType: String): String = when (layoutType) {
+        GRID_2X2 -> "2×2 Grid"
+        ROW_1X2 -> "1×2 Row"
+        ROW_1X3 -> "1×3 Row"
+        ROW_1X4 -> "1×4 Row"
+        COLUMN_3X1 -> "3×1 Column"
+        else -> "3×3 Grid"
+    }
 }
 
 object LargeIconOrientations {

@@ -65,13 +65,17 @@ fun FolderEditorScreen(
 
     var name by remember(existingFolder) { mutableStateOf(existingFolder?.name ?: "New Folder") }
     var layoutType by remember(existingFolder) {
+        val savedLayout: String = existingFolder?.layoutType ?: FolderLayouts.GRID_3X3
+        val supportedLayouts = listOf(
+            FolderLayouts.GRID_3X3,
+            FolderLayouts.GRID_2X2,
+            FolderLayouts.ROW_1X2,
+            FolderLayouts.ROW_1X3,
+            FolderLayouts.ROW_1X4,
+            FolderLayouts.COLUMN_3X1
+        )
         mutableStateOf(
-            when (existingFolder?.layoutType) {
-                FolderLayouts.GRID_2X2 -> FolderLayouts.GRID_2X2
-                FolderLayouts.ROW_1X2 -> FolderLayouts.ROW_1X2
-                FolderLayouts.ROW_1X4 -> FolderLayouts.ROW_1X4
-                else -> FolderLayouts.GRID_3X3
-            }
+            if (savedLayout in supportedLayouts) savedLayout else FolderLayouts.GRID_3X3
         )
     }
     var bgStyle by remember(existingFolder) { mutableStateOf(existingFolder?.bgStyle ?: FolderBgStyles.DYNAMIC) }
@@ -568,6 +572,28 @@ fun FolderEditorScreen(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("layout_chip_1x2")
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LayoutChoiceChip(
+                        title = "1×3 Row",
+                        isSelected = layoutType == FolderLayouts.ROW_1X3,
+                        onClick = { layoutType = FolderLayouts.ROW_1X3 },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("layout_chip_1x3")
+                    )
+                    LayoutChoiceChip(
+                        title = "3×1 Column",
+                        isSelected = layoutType == FolderLayouts.COLUMN_3X1,
+                        onClick = { layoutType = FolderLayouts.COLUMN_3X1 },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("layout_chip_3x1")
                     )
                 }
             }

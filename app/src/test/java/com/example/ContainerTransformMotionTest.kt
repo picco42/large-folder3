@@ -622,15 +622,15 @@ class ContainerTransformMotionTest {
     }
 
     @Test
-    fun `FolderBlurSpec matches opaque popup scrim and high-contrast card tints`() {
+    fun `FolderBlurSpec dims more as blur gets weaker and keeps the home screen visible only behind blur`() {
         assertTrue(FolderBlurSpec.MAX_BLUR_RADIUS_DP.value in 30f..60f)
         assertTrue(FolderBlurSpec.maxBlurRadiusPx(androidx.compose.ui.unit.Density(3f)) >= 120)
-        assertEquals(1.0f, FolderBlurSpec.BLUR_ENABLED_SCRIM_ALPHA, 0.001f)
-        assertEquals(1.0f, FolderBlurSpec.FALLBACK_NO_BLUR_SCRIM_ALPHA, 0.001f)
-        assertEquals(1.0f, FolderBlurSpec.scrimAlpha(isBlurEnabled = true), 0.001f)
-        assertEquals(1.0f, FolderBlurSpec.scrimAlpha(isBlurEnabled = false), 0.001f)
-        assertTrue(FolderBlurSpec.CARD_TINT_ALPHA_LIGHT >= 0.85f)
-        assertTrue(FolderBlurSpec.CARD_TINT_ALPHA_DARK >= 0.80f)
+        assertTrue(FolderBlurSpec.SYSTEM_BLUR_SCRIM_ALPHA < FolderBlurSpec.SAMSUNG_BLUR_SCRIM_ALPHA)
+        assertTrue(FolderBlurSpec.SAMSUNG_BLUR_SCRIM_ALPHA < FolderBlurSpec.DIM_ONLY_SCRIM_ALPHA)
+        assertTrue("A fully opaque scrim would hide the blur", FolderBlurSpec.DIM_ONLY_SCRIM_ALPHA < 1f)
+        assertTrue(FolderBlurSpec.SYSTEM_BLUR_SCRIM_ALPHA <= 0.5f)
+        assertTrue("Blurred container must stay translucent", FolderBlurSpec.CARD_TINT_ALPHA_DARK < 0.8f)
+        assertTrue(FolderBlurSpec.FALLBACK_CARD_TINT_ALPHA_DARK >= 0.9f)
         assertTrue(FolderBlurSpec.HIGHLIGHT_EDGE_ALPHA_DARK <= 0.10f)
 
         assertEquals(0f, FolderBlurSpec.computeBlurProgress(0f), 0.001f)

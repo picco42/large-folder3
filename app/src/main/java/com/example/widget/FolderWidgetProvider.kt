@@ -26,7 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class FolderWidgetProvider : AppWidgetProvider() {
+open class FolderWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
@@ -53,7 +53,7 @@ class FolderWidgetProvider : AppWidgetProvider() {
         IconStyleManager.syncPaletteAndRefreshIfNeeded(
             context = context,
             triggerWidgetUpdate = true,
-            skipProviderClass = FolderWidgetProvider::class.java
+            skipProviderClass = javaClass
         )
         val db = AppDatabase.getDatabase(context)
         CoroutineScope(Dispatchers.IO).launch {
@@ -75,7 +75,7 @@ class FolderWidgetProvider : AppWidgetProvider() {
         IconStyleManager.syncPaletteAndRefreshIfNeeded(
             context = context,
             triggerWidgetUpdate = true,
-            skipProviderClass = FolderWidgetProvider::class.java
+            skipProviderClass = javaClass
         )
         val db = AppDatabase.getDatabase(context)
         CoroutineScope(Dispatchers.IO).launch {
@@ -99,6 +99,31 @@ class FolderWidgetProvider : AppWidgetProvider() {
         const val EXTRA_FOLDER_ID = "com.example.EXTRA_FOLDER_ID"
         const val EXTRA_FROM_FOLDER_LABEL = "com.example.EXTRA_FROM_FOLDER_LABEL"
         const val ACTION_WIDGET_PINNED = "com.example.ACTION_WIDGET_PINNED"
+
+        /** Every provider that shows folder widgets. They differ only in their size on the home screen. */
+        val providerClasses: List<Class<out FolderWidgetProvider>>
+            get() = listOf(
+                FolderWidgetProvider::class.java,
+                FolderWidgetProvider1x3::class.java,
+                FolderWidgetProvider3x1::class.java
+            )
+
+        /** The provider to pin, so the launcher reserves cells that match the folder's shape. */
+        fun providerClassForLayout(layoutType: String): Class<out FolderWidgetProvider> =
+            when (layoutType) {
+                FolderLayouts.ROW_1X3 -> FolderWidgetProvider1x3::class.java
+                FolderLayouts.COLUMN_3X1 -> FolderWidgetProvider3x1::class.java
+                else -> FolderWidgetProvider::class.java
+            }
+
+        private fun layoutResFor(layoutType: String): Int = when (layoutType) {
+            FolderLayouts.GRID_2X2 -> R.layout.widget_folder_2x2
+            FolderLayouts.ROW_1X2 -> R.layout.widget_folder_1x2
+            FolderLayouts.ROW_1X3 -> R.layout.widget_folder_1x3
+            FolderLayouts.ROW_1X4 -> R.layout.widget_folder_1x4
+            FolderLayouts.COLUMN_3X1 -> R.layout.widget_folder_3x1
+            else -> R.layout.widget_folder_3x3
+        }
 
         /**
          * Returns [desiredPx] limited to what fits in one slot of the widget at its current size.
@@ -124,13 +149,12 @@ class FolderWidgetProvider : AppWidgetProvider() {
             )
             if (widthDp <= 0 || heightDp <= 0) return desiredPx
 
-            // cols, rows, horizontal padding dp, vertical padding dp (matches the layout XMLs)
-            val (cols, rows, padX, padY) = when (layoutType) {
-                FolderLayouts.GRID_2X2 -> listOf(2, 2, 16, 16)
-                FolderLayouts.ROW_1X2 -> listOf(2, 1, 16, 16)
-                FolderLayouts.ROW_1X4 -> listOf(4, 1, 16, 16)
-                else -> listOf(3, 3, 24, 24)
-            }
+            val cols = FolderLayouts.columns(layoutType)
+            val rows = FolderLayouts.rows(layoutType)
+            // Total padding around the slots, matching the layout XMLs
+            val isDenseGrid = cols == 3 && rows == 3
+            val padX = if (isDenseGrid) 24 else 16
+            val padY = if (isDenseGrid) 24 else 16
             val labelDp = if (showLabels) 24 else 0
 
             val slotWidthDp = (widthDp - padX) / cols.toFloat()
@@ -165,19 +189,8 @@ class FolderWidgetProvider : AppWidgetProvider() {
 
                 val apps = db.folderAppDao().getAppsForFolderSync(folder.id)
 
-                val layoutRes = when (folder.layoutType) {
-                    FolderLayouts.GRID_2X2 -> R.layout.widget_folder_2x2
-                    FolderLayouts.ROW_1X2 -> R.layout.widget_folder_1x2
-                    FolderLayouts.ROW_1X4 -> R.layout.widget_folder_1x4
-                    else -> R.layout.widget_folder_3x3
-                }
-
-                val maxSlots = when (folder.layoutType) {
-                    FolderLayouts.GRID_2X2 -> 4
-                    FolderLayouts.ROW_1X2 -> 2
-                    FolderLayouts.ROW_1X4 -> 4
-                    else -> 9
-                }
+                val layoutRes = layoutResFor(folder.layoutType)
+                val maxSlots = FolderLayouts.slotCount(folder.layoutType)
                 val hasOverflow = apps.size > maxSlots
                 val useSystemHomeIconSize = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 val systemIconSizePx = fitIconSizePx(
@@ -338,18 +351,8 @@ class FolderWidgetProvider : AppWidgetProvider() {
             apps: List<com.example.data.FolderAppEntity>
         ): RemoteViews? {
             return try {
-                val layoutRes = when (folder.layoutType) {
-                    FolderLayouts.GRID_2X2 -> R.layout.widget_folder_2x2
-                    FolderLayouts.ROW_1X2 -> R.layout.widget_folder_1x2
-                    FolderLayouts.ROW_1X4 -> R.layout.widget_folder_1x4
-                    else -> R.layout.widget_folder_3x3
-                }
-                val maxSlots = when (folder.layoutType) {
-                    FolderLayouts.GRID_2X2 -> 4
-                    FolderLayouts.ROW_1X2 -> 2
-                    FolderLayouts.ROW_1X4 -> 4
-                    else -> 9
-                }
+                val layoutRes = layoutResFor(folder.layoutType)
+                val maxSlots = FolderLayouts.slotCount(folder.layoutType)
                 val views = RemoteViews(context.packageName, layoutRes)
 
                 val bgRes = when (folder.bgStyle) {
@@ -442,3 +445,9 @@ class FolderWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+/** 1 row × 3 columns on the home screen. */
+class FolderWidgetProvider1x3 : FolderWidgetProvider()
+
+/** 3 rows × 1 column on the home screen. */
+class FolderWidgetProvider3x1 : FolderWidgetProvider()

@@ -224,7 +224,12 @@ class WindowBlurLifecycleInterceptor(
         Log.println(priority, tag, message)
     },
     private val device: BlurDeviceEnvironment = BlurDeviceEnvironment.current(),
-    private val maxHistoryFrames: Int = DEFAULT_MAX_HISTORY_FRAMES
+    private val maxHistoryFrames: Int = DEFAULT_MAX_HISTORY_FRAMES,
+    /**
+     * Per-frame records and logs cost time on every animation frame, so the app only turns them on
+     * when asked to. When off, only the throttled blur commit happens.
+     */
+    private val detailedTrace: Boolean = true
 ) {
     private val lock = Any()
     private val frameRecords = ArrayDeque<BlurGestureFrameRecord>()
@@ -287,6 +292,7 @@ class WindowBlurLifecycleInterceptor(
     }
 
     fun recordGestureFrame(context: BlurGestureFrameContext) {
+        if (!detailedTrace) return
         synchronized(lock) {
             if (sessionEnded) return
             pendingGestureContext = context
@@ -312,9 +318,29 @@ class WindowBlurLifecycleInterceptor(
         minimumDeltaPx: Int = DEFAULT_MIN_INTERMEDIATE_DELTA_PX,
         commitToWindow: (Int) -> Unit
     ): Int {
-        val now = clockNanos()
         val safeMaxPx = maxBlurPx.coerceAtLeast(1)
         val clampedDispatched = dispatchedBlurProgress.coerceIn(0f, 1f)
+
+        if (!detailedTrace) {
+            val target = if (apiLevel >= Build.VERSION_CODES.S && isSystemBlurEnabled) {
+                (FolderBlurSpec.computeBlurProgress(clampedDispatched) * safeMaxPx)
+                    .roundToInt()
+                    .coerceIn(0, safeMaxPx)
+            } else {
+                0
+            }
+            val isEndpoint = target == 0 || target == safeMaxPx
+            val isSmallStep = currentAppliedPx >= 0 && abs(target - currentAppliedPx) < minimumDeltaPx
+            if (target == currentAppliedPx || (!isEndpoint && isSmallStep)) return currentAppliedPx
+            // Nothing to switch off if blur was never applied
+            if (apiLevel < Build.VERSION_CODES.S || (!isSystemBlurEnabled && currentAppliedPx <= 0)) {
+                return currentAppliedPx.coerceAtLeast(0)
+            }
+            commitToWindow(target)
+            return target
+        }
+
+        val now = clockNanos()
 
         val record: BlurGestureFrameRecord
         val shouldEmitLog: Boolean
@@ -519,6 +545,7 @@ class WindowBlurLifecycleInterceptor(
         synchronized(lock) {
             if (sessionEnded || currentSessionId == 0) return null
             sessionEnded = true
+            if (!detailedTrace) return null
             recordsCopy = frameRecords.toList()
             val durationMs = ((now - sessionStartNanos).coerceAtLeast(0L)) / 1_000_000f
 

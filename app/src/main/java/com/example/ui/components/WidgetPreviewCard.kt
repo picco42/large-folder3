@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +56,26 @@ import com.example.util.rememberSystemAnimationScale
 import com.example.util.scaledTweenSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Height of the preview area, the same for every folder layout. */
+internal val PreviewStageHeight = 216.dp
+
+/** One home-screen cell in the preview. Every layout is drawn at this scale. */
+private val PreviewCell = 76.dp
+private val PreviewColumnHeight = 180.dp
+private val PreviewIconSize = 48.dp
+private val PreviewDenseIconSize = 36.dp
+
+internal fun previewCardSize(layoutType: String, maxWidth: Dp): Pair<Dp, Dp> {
+    val (width, height) = when (layoutType) {
+        FolderLayouts.ROW_1X2 -> PreviewCell * 2 to PreviewCell
+        FolderLayouts.ROW_1X3 -> PreviewCell * 3 to PreviewCell
+        FolderLayouts.ROW_1X4 -> PreviewCell * 4 to PreviewCell
+        FolderLayouts.COLUMN_3X1 -> PreviewCell to PreviewColumnHeight
+        else -> PreviewCell * 2 to PreviewCell * 2
+    }
+    return width.coerceAtMost(maxWidth) to height
+}
 
 @Composable
 fun WidgetPreviewCard(
@@ -75,7 +97,6 @@ fun WidgetPreviewCard(
     val systemIconSizePx = remember(configuration.densityDpi, configuration.screenLayout) {
         AppScanner.getSystemHomeIconSizePx(context)
     }
-    val systemIconSizeDp = with(density) { systemIconSizePx.toDp() }
 
     // Drag-to-reorder state for live widget preview
     var localApps by remember(apps) { mutableStateOf(apps) }
@@ -130,66 +151,53 @@ fun WidgetPreviewCard(
     }
 
     fun editableAppCount(totalApps: Int, layoutType: String): Int {
-        return when (layoutType) {
-            FolderLayouts.GRID_2X2 -> if (totalApps > 4) 3 else totalApps
-            FolderLayouts.ROW_1X2 -> if (totalApps > 2) 1 else totalApps
-            FolderLayouts.ROW_1X4 -> if (totalApps > 4) 3 else totalApps
-            else -> if (totalApps > 9) 8 else totalApps
-        }
+        val slots = FolderLayouts.slotCount(layoutType)
+        return if (totalApps > slots) slots - 1 else totalApps
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(PreviewStageHeight)
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF3B2A63), Color(0xFF1F2A48), Color(0xFF16324A))
+                )
+            )
+            .testTag("widget_preview_stage"),
+        contentAlignment = Alignment.Center
     ) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            val (targetWidth, targetHeight) = when (folder.layoutType) {
-                FolderLayouts.GRID_2X2 -> {
-                    val side = maxOf(maxWidth * 0.66f, systemIconSizeDp * 2 + 44.dp).coerceAtMost(maxWidth)
-                    side to side
-                }
-                FolderLayouts.ROW_1X2 -> {
-                    val rowWidth = maxOf(maxWidth * 0.56f, systemIconSizeDp * 2 + 48.dp).coerceAtMost(maxWidth)
-                    val rowHeight = (systemIconSizeDp + 32.dp).coerceAtLeast(80.dp)
-                    rowWidth to rowHeight
-                }
-                FolderLayouts.ROW_1X4 -> {
-                    val rowHeight = (systemIconSizeDp + 32.dp).coerceAtLeast(80.dp)
-                    maxWidth to rowHeight
-                }
-                else -> maxWidth to maxWidth
-            }
+        val (targetWidth, targetHeight) = previewCardSize(folder.layoutType, maxWidth - 24.dp)
 
-            val sizeAnimSpec = remember(animScale) {
-                if (animScale > 0.05f) {
-                    spring<Dp>(
-                        dampingRatio = 0.88f,
-                        stiffness = (440f / (animScale * animScale)).coerceIn(30f, 4000f)
-                    )
-                } else {
-                    snap()
-                }
+        val sizeAnimSpec = remember(animScale) {
+            if (animScale > 0.05f) {
+                spring<Dp>(
+                    dampingRatio = 0.88f,
+                    stiffness = (440f / (animScale * animScale)).coerceIn(30f, 4000f)
+                )
+            } else {
+                snap()
             }
-            val animWidth by animateDpAsState(
-                targetValue = targetWidth,
-                animationSpec = sizeAnimSpec,
-                label = "previewCardWidth"
-            )
-            val animHeight by animateDpAsState(
-                targetValue = targetHeight,
-                animationSpec = sizeAnimSpec,
-                label = "previewCardHeight"
-            )
-            val animCornerRadius by animateDpAsState(
-                targetValue = cornerRadius,
-                animationSpec = sizeAnimSpec,
-                label = "previewCardCorner"
-            )
+        }
+        val animWidth by animateDpAsState(
+            targetValue = targetWidth,
+            animationSpec = sizeAnimSpec,
+            label = "previewCardWidth"
+        )
+        val animHeight by animateDpAsState(
+            targetValue = targetHeight,
+            animationSpec = sizeAnimSpec,
+            label = "previewCardHeight"
+        )
+        val animCornerRadius by animateDpAsState(
+            targetValue = cornerRadius,
+            animationSpec = sizeAnimSpec,
+            label = "previewCardCorner"
+        )
 
-            // Squircle Card Container (morphs cleanly between 3x3, 2x2, 1x4, and 1x2)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Squircle Card Container (morphs cleanly between layouts)
             Box(
                 modifier = Modifier
                     .size(width = animWidth, height = animHeight)
@@ -263,211 +271,56 @@ fun WidgetPreviewCard(
                         Modifier.clickable(onClick = onHeaderClick)
                     }
                 )
-                .padding(10.dp)
+                .padding(6.dp)
             ) {
-                when (folder.layoutType) {
-                    FolderLayouts.GRID_2X2 -> PreviewGrid2x2(
-                        apps = localApps,
-                        systemIconSizePx = systemIconSizePx,
-                        systemIconSizeDp = systemIconSizeDp,
-                        themeSignature = themeSignature,
-                        animScale = animScale,
-                        iconTintColor = iconTintColor,
-                        overflowCircleColor = overflowCircleColor,
-                        draggedIndex = draggedIndex,
-                        dragDelta = dragDelta,
-                        onSlotPositioned = { idx, coords -> slotCoordsMap[idx] = coords },
-                        onMoreClick = onHeaderClick,
-                        onAppClick = { app -> if (draggedIndex == null) onAppClick(app) }
-                    )
-                    FolderLayouts.ROW_1X2 -> PreviewRowGrid(
-                        columns = 2,
-                        apps = localApps,
-                        systemIconSizePx = systemIconSizePx,
-                        systemIconSizeDp = systemIconSizeDp,
-                        themeSignature = themeSignature,
-                        animScale = animScale,
-                        iconTintColor = iconTintColor,
-                        overflowCircleColor = overflowCircleColor,
-                        draggedIndex = draggedIndex,
-                        dragDelta = dragDelta,
-                        onSlotPositioned = { idx, coords -> slotCoordsMap[idx] = coords },
-                        onMoreClick = onHeaderClick,
-                        onAppClick = { app -> if (draggedIndex == null) onAppClick(app) }
-                    )
-                    FolderLayouts.ROW_1X4 -> PreviewRowGrid(
-                        columns = 4,
-                        apps = localApps,
-                        systemIconSizePx = systemIconSizePx,
-                        systemIconSizeDp = systemIconSizeDp,
-                        themeSignature = themeSignature,
-                        animScale = animScale,
-                        iconTintColor = iconTintColor,
-                        overflowCircleColor = overflowCircleColor,
-                        draggedIndex = draggedIndex,
-                        dragDelta = dragDelta,
-                        onSlotPositioned = { idx, coords -> slotCoordsMap[idx] = coords },
-                        onMoreClick = onHeaderClick,
-                        onAppClick = { app -> if (draggedIndex == null) onAppClick(app) }
-                    )
-                    else -> PreviewGrid3x3(
-                        apps = localApps,
-                        themeSignature = themeSignature,
-                        animScale = animScale,
-                        iconTintColor = iconTintColor,
-                        overflowCircleColor = overflowCircleColor,
-                        draggedIndex = draggedIndex,
-                        dragDelta = dragDelta,
-                        onSlotPositioned = { idx, coords -> slotCoordsMap[idx] = coords },
-                        onMoreClick = onHeaderClick,
-                        onAppClick = { app -> if (draggedIndex == null) onAppClick(app) }
-                    )
-                }
+                val columns = FolderLayouts.columns(folder.layoutType)
+                val rows = FolderLayouts.rows(folder.layoutType)
+                PreviewGrid(
+                    columns = columns,
+                    rows = rows,
+                    iconSize = if (columns == 3 && rows == 3) PreviewDenseIconSize else PreviewIconSize,
+                    apps = localApps,
+                    systemIconSizePx = systemIconSizePx,
+                    themeSignature = themeSignature,
+                    animScale = animScale,
+                    iconTintColor = iconTintColor,
+                    overflowCircleColor = overflowCircleColor,
+                    draggedIndex = draggedIndex,
+                    dragDelta = dragDelta,
+                    onSlotPositioned = { idx, coords -> slotCoordsMap[idx] = coords },
+                    onMoreClick = onHeaderClick,
+                    onAppClick = { app -> if (draggedIndex == null) onAppClick(app) }
+                )
             }
-        }
 
-        if (folder.showLabels) {
-            Spacer(modifier = Modifier.height(6.dp))
+            if (folder.showLabels) {
+                Spacer(modifier = Modifier.height(6.dp))
 
-            // Folder Label Centered Under the Widget Card (Native Home Screen Style)
-            Text(
-                text = folder.name,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .clickable(onClick = onHeaderClick)
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun PreviewGrid3x3(
-    apps: List<FolderAppEntity>,
-    themeSignature: IconThemeSignature,
-    animScale: Float,
-    iconTintColor: Color,
-    overflowCircleColor: Color,
-    draggedIndex: Int?,
-    dragDelta: Offset,
-    onSlotPositioned: (Int, LayoutCoordinates) -> Unit,
-    onMoreClick: () -> Unit,
-    onAppClick: (FolderAppEntity) -> Unit
-) {
-    val context = LocalContext.current
-    val hasOverflow = apps.size > 9
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceEvenly
-    ) {
-        for (row in 0 until 3) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (col in 0 until 3) {
-                    val index = row * 3 + col
-                    val isSlot9 = index == 8
-
-                    if (isSlot9 && hasOverflow) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(onClick = onMoreClick),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(overflowCircleColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreHoriz,
-                                    contentDescription = "More apps",
-                                    tint = iconTintColor,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        val app = apps.getOrNull(index)
-                        val isDragging = draggedIndex == index
-                        val scale by animateFloatAsState(
-                            targetValue = if (isDragging) 1.18f else 1f,
-                            animationSpec = scaledTweenSpec(140, animScale),
-                            label = "previewDragScale3x3"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .onGloballyPositioned { onSlotPositioned(index, it) }
-                                .zIndex(if (isDragging) 10f else 0f)
-                                .graphicsLayer {
-                                    if (isDragging) {
-                                        translationX = dragDelta.x
-                                        translationY = dragDelta.y
-                                    }
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                                .then(
-                                    if (app != null) Modifier.clickable { onAppClick(app) }
-                                    else Modifier
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (app != null) {
-                                val cached = remember(app.packageName, app.activityName, themeSignature) {
-                                    AppScanner.getCachedAppIconBitmap(context, app.packageName, app.activityName, 120)
-                                }
-                                val bitmap by produceState(cached, app.packageName, app.activityName, themeSignature) {
-                                    value = AppScanner.getCachedAppIconBitmap(context, app.packageName, app.activityName, 120)
-                                        ?: withContext(Dispatchers.IO) {
-                                            AppScanner.getAppIconBitmap(context, app.packageName, app.activityName, 120)
-                                        }
-                                }
-                                val loadedBitmap = bitmap
-                                if (loadedBitmap != null) {
-                                    Image(
-                                        bitmap = loadedBitmap.asImageBitmap(),
-                                        contentDescription = app.appName,
-                                        modifier = Modifier.size(44.dp)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0x33888888))
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                // Folder Label Centered Under the Widget Card (Native Home Screen Style)
+                Text(
+                    text = folder.name,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .clickable(onClick = onHeaderClick)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PreviewGrid2x2(
+private fun PreviewGrid(
+    columns: Int,
+    rows: Int,
+    iconSize: Dp,
     apps: List<FolderAppEntity>,
     systemIconSizePx: Int,
-    systemIconSizeDp: androidx.compose.ui.unit.Dp,
     themeSignature: IconThemeSignature,
     animScale: Float,
     iconTintColor: Color,
@@ -479,31 +332,25 @@ private fun PreviewGrid2x2(
     onAppClick: (FolderAppEntity) -> Unit
 ) {
     val context = LocalContext.current
-    val hasOverflow = apps.size > 4
+    val slots = columns * rows
+    val hasOverflow = apps.size > slots
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val maxCellDim = minOf(maxWidth / 2f, maxHeight / 2f)
-        val buttonSize = minOf(systemIconSizeDp, (maxCellDim - 4.dp).coerceAtLeast(24.dp))
-        val overflowIconSize = buttonSize * 0.52f
-        val fallbackCorner = (buttonSize * 0.22f).coerceAtLeast(10.dp)
+        val cellDim = minOf(maxWidth / columns.toFloat(), maxHeight / rows.toFloat())
+        val size = minOf(iconSize, (cellDim - 4.dp).coerceAtLeast(20.dp))
 
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceEvenly
-        ) {
-            for (row in 0 until 2) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            for (row in 0 until rows) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    for (col in 0 until 2) {
-                        val index = row * 2 + col
-                        val isSlot4 = index == 3
+                    for (col in 0 until columns) {
+                        val index = row * columns + col
 
-                        if (isSlot4 && hasOverflow) {
+                        if (hasOverflow && index == slots - 1) {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -513,7 +360,7 @@ private fun PreviewGrid2x2(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(buttonSize)
+                                        .size(size)
                                         .clip(CircleShape)
                                         .background(overflowCircleColor),
                                     contentAlignment = Alignment.Center
@@ -522,7 +369,7 @@ private fun PreviewGrid2x2(
                                         imageVector = Icons.Default.MoreHoriz,
                                         contentDescription = "More apps",
                                         tint = iconTintColor,
-                                        modifier = Modifier.size(overflowIconSize)
+                                        modifier = Modifier.size(size * 0.54f)
                                     )
                                 }
                             }
@@ -532,7 +379,7 @@ private fun PreviewGrid2x2(
                             val scale by animateFloatAsState(
                                 targetValue = if (isDragging) 1.18f else 1f,
                                 animationSpec = scaledTweenSpec(140, animScale),
-                                label = "previewDragScale2x2"
+                                label = "previewDragScale"
                             )
                             Box(
                                 modifier = Modifier
@@ -569,134 +416,17 @@ private fun PreviewGrid2x2(
                                         Image(
                                             bitmap = loadedBitmap.asImageBitmap(),
                                             contentDescription = app.appName,
-                                            modifier = Modifier.size(buttonSize)
+                                            modifier = Modifier.size(size)
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
-                                                .size(buttonSize)
-                                                .clip(RoundedCornerShape(fallbackCorner))
+                                                .size(size)
+                                                .clip(RoundedCornerShape(size * 0.22f))
                                                 .background(Color(0x33888888))
                                         )
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewRowGrid(
-    columns: Int,
-    apps: List<FolderAppEntity>,
-    systemIconSizePx: Int,
-    systemIconSizeDp: androidx.compose.ui.unit.Dp,
-    themeSignature: IconThemeSignature,
-    animScale: Float,
-    iconTintColor: Color,
-    overflowCircleColor: Color,
-    draggedIndex: Int?,
-    dragDelta: Offset,
-    onSlotPositioned: (Int, LayoutCoordinates) -> Unit,
-    onMoreClick: () -> Unit,
-    onAppClick: (FolderAppEntity) -> Unit
-) {
-    val context = LocalContext.current
-    val hasOverflow = apps.size > columns
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val maxCellDim = minOf(maxWidth / columns.toFloat(), maxHeight)
-        val buttonSize = minOf(systemIconSizeDp, (maxCellDim - 4.dp).coerceAtLeast(24.dp))
-        val overflowIconSize = buttonSize * 0.52f
-        val fallbackCorner = (buttonSize * 0.22f).coerceAtLeast(10.dp)
-
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            for (col in 0 until columns) {
-                val isLastSlot = col == columns - 1
-
-                if (isLastSlot && hasOverflow) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(onClick = onMoreClick),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(buttonSize)
-                                .clip(CircleShape)
-                                .background(overflowCircleColor),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreHoriz,
-                                contentDescription = "More apps",
-                                tint = iconTintColor,
-                                modifier = Modifier.size(overflowIconSize)
-                            )
-                        }
-                    }
-                } else {
-                    val app = apps.getOrNull(col)
-                    val isDragging = draggedIndex == col
-                    val scale by animateFloatAsState(
-                        targetValue = if (isDragging) 1.18f else 1f,
-                        animationSpec = scaledTweenSpec(140, animScale),
-                        label = "previewDragScaleRow"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .onGloballyPositioned { onSlotPositioned(col, it) }
-                            .zIndex(if (isDragging) 10f else 0f)
-                            .graphicsLayer {
-                                if (isDragging) {
-                                    translationX = dragDelta.x
-                                    translationY = dragDelta.y
-                                }
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                            .then(
-                                if (app != null) Modifier.clickable { onAppClick(app) }
-                                else Modifier
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (app != null) {
-                            val cached = remember(app.packageName, app.activityName, systemIconSizePx, themeSignature) {
-                                AppScanner.getCachedAppIconBitmap(context, app.packageName, app.activityName, systemIconSizePx)
-                            }
-                            val bitmap by produceState(cached, app.packageName, app.activityName, systemIconSizePx, themeSignature) {
-                                value = AppScanner.getCachedAppIconBitmap(context, app.packageName, app.activityName, systemIconSizePx)
-                                    ?: withContext(Dispatchers.IO) {
-                                        AppScanner.getAppIconBitmap(context, app.packageName, app.activityName, systemIconSizePx)
-                                    }
-                            }
-                            val loadedBitmap = bitmap
-                            if (loadedBitmap != null) {
-                                Image(
-                                    bitmap = loadedBitmap.asImageBitmap(),
-                                    contentDescription = app.appName,
-                                    modifier = Modifier.size(buttonSize)
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(buttonSize)
-                                        .clip(RoundedCornerShape(fallbackCorner))
-                                        .background(Color(0x33888888))
-                                )
                             }
                         }
                     }
