@@ -323,7 +323,7 @@ class WindowBlurLifecycleInterceptor(
 
         if (!detailedTrace) {
             val target = if (apiLevel >= Build.VERSION_CODES.S && isSystemBlurEnabled) {
-                (FolderBlurSpec.computeBlurProgress(clampedDispatched) * safeMaxPx)
+                (clampedDispatched * safeMaxPx)
                     .roundToInt()
                     .coerceIn(0, safeMaxPx)
             } else {
@@ -351,7 +351,7 @@ class WindowBlurLifecycleInterceptor(
             if (sessionEnded) {
                 // Still safely apply endpoint/fallback if called outside an open session
                 val directTarget = if (apiLevel >= Build.VERSION_CODES.S && isSystemBlurEnabled) {
-                    (FolderBlurSpec.computeBlurProgress(clampedDispatched) * safeMaxPx)
+                    (clampedDispatched * safeMaxPx)
                         .roundToInt()
                         .coerceIn(0, safeMaxPx)
                 } else {
@@ -381,7 +381,7 @@ class WindowBlurLifecycleInterceptor(
                 backDragProgress = gCtx.easedGestureProgress
             )
             val requestedPx = if (isSystemBlurEnabled) {
-                (FolderBlurSpec.computeBlurProgress(clampedDispatched) * safeMaxPx)
+                (clampedDispatched * safeMaxPx)
                     .roundToInt()
                     .coerceIn(0, safeMaxPx)
             } else {
