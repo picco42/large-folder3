@@ -46,8 +46,11 @@ object FolderBlurSpec {
 
     // Shared expanded card corner radius & blur ramp bounds
     const val EXPANDED_CARD_CORNER_RADIUS_DP = 36f
-    const val BLUR_RAMP_START = 0f
+    // Blur and dim must be fully gone before the card starts fading out (final 8% of progress),
+    // otherwise the real widget is exposed while still blurred and then snaps sharp.
+    const val BLUR_RAMP_START = 0.10f
     const val BLUR_RAMP_END = 1f
+    const val SCRIM_RAMP_START = 0.08f
     const val PREDICTIVE_BACK_BLUR_MIN_FACTOR = 0.80f
 
     fun maxBlurRadiusPx(density: Density): Int =
@@ -75,6 +78,10 @@ object FolderBlurSpec {
         val backFactor = 1f - (1f - PREDICTIVE_BACK_BLUR_MIN_FACTOR) * backDragProgress.coerceIn(0f, 1f)
         return (container * backFactor).coerceIn(0f, 1f)
     }
+
+    /** Scrim fade 0..1; reaches 0 as the card begins to fade onto the real widget. */
+    fun computeScrimProgress(progress: Float): Float =
+        ((progress.coerceIn(0f, 1f) - SCRIM_RAMP_START) / (1f - SCRIM_RAMP_START)).coerceIn(0f, 1f)
 
     fun scrimAlpha(mode: FolderBackdropMode): Float = when (mode) {
         FolderBackdropMode.SYSTEM_BLUR -> SYSTEM_BLUR_SCRIM_ALPHA

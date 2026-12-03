@@ -363,7 +363,7 @@ fun computeContainerVisualFrame(
     val expandedInnerScale = computeExpandedContentScale(clampedP)
     val compactAlpha = if (hasMeasuredLayout) computeCompactContentAlpha(clampedP, hasOriginBounds) else 0f
     val elevationPx = lerp(0f, expandedElevationPx, clampedGeomP)
-    val scrimAlpha = if (hasMeasuredLayout) clampedP else 0f
+    val scrimAlpha = if (hasMeasuredLayout) FolderBlurSpec.computeScrimProgress(clampedP) else 0f
     val occlusionAlpha = if (hasMeasuredLayout) computeOcclusionAlpha(clampedP, isTransitioning) else 0f
 
     return ContainerVisualFrame(
