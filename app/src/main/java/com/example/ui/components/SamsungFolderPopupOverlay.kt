@@ -686,12 +686,14 @@ private fun CompactFolderWidgetSnapshot(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(8.dp)
+            // Same total inset as the real widget layouts (3x3: 4dp + 8dp, others: 2dp + 6dp)
+            .padding(if (cols == 3 && rows == 3) 12.dp else 8.dp)
             .testTag("compact_folder_widget_snapshot")
     ) {
         val cellW = maxWidth / cols.toFloat()
         val cellH = maxHeight / rows.toFloat()
-        val iconSize = minOf(systemIconSizeDp, minOf(cellW, cellH) * 0.84f).coerceAtLeast(18.dp)
+        // The real widget draws icons at the system size, capped only by the slot size
+        val iconSize = minOf(systemIconSizeDp, minOf(cellW, cellH)).coerceAtLeast(18.dp)
 
         Column(
             modifier = Modifier.fillMaxSize(),
